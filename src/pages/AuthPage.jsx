@@ -36,7 +36,7 @@ export default function AuthPage() {
       <div className="card" style={{ width: '100%', maxWidth: '420px', padding: '32px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
           <ShieldCheck size={28} color="#2563eb" />
-          <h1 style={{ fontSize: '1.35rem', margin: 0 }}>JanDrishti AI</h1>
+          <h1 style={{ fontSize: '1.35rem', margin: 0 }}>MIRA</h1>
         </div>
         <p style={{ color: '#64748b', fontSize: '0.875rem', marginBottom: '24px' }}>
           Government Scheme Intelligence & Public Engagement Platform

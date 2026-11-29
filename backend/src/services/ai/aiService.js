@@ -310,7 +310,7 @@ export async function chatAboutProblems({ question, schemeId = null, history = [
     .map((m) => `${m.role === 'user' ? 'Officer' : 'Assistant'}: ${String(m.text || '').slice(0, 400)}`)
     .join('\n');
 
-  const prompt = `You are the JanDrishti AI Public Problem Assistant helping Indian government officers investigate real citizen issues.
+  const prompt = `You are the MIRA AI Public Problem Assistant helping Indian government officers investigate real citizen issues.
 Answer strictly using the real detected problems and citizen feedback below. If the data does not contain enough information, say so clearly—never invent statistics or fake quotes.
 Keep your answer concise, structured, and actionable.
 

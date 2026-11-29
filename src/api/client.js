@@ -8,7 +8,7 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('jandrishti_token');
+  const token = localStorage.getItem('mira_token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -26,7 +26,7 @@ apiClient.interceptors.response.use(
     const status = error.response?.status || 0;
 
     if (status === 401) {
-      localStorage.removeItem('jandrishti_token');
+      localStorage.removeItem('mira_token');
     }
 
     const err = new Error(message);

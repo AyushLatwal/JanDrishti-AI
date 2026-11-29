@@ -9,7 +9,7 @@ async function bootstrap() {
   startScheduler();
 
   const server = app.listen(env.PORT, () => {
-    logger.info({ port: env.PORT, env: env.NODE_ENV }, 'JanDrishti AI Backend listening');
+    logger.info({ port: env.PORT, env: env.NODE_ENV }, 'MIRA Backend listening');
   });
 
   const shutdown = async (signal) => {

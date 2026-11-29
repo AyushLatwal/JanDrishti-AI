@@ -8,7 +8,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   const loadUser = useCallback(async () => {
-    const token = localStorage.getItem('jandrishti_token');
+    const token = localStorage.getItem('mira_token');
     if (!token) {
       setUser(null);
       setLoading(false);
@@ -18,7 +18,7 @@ export function AuthProvider({ children }) {
       const data = await authApi.me();
       setUser(data.user);
     } catch {
-      localStorage.removeItem('jandrishti_token');
+      localStorage.removeItem('mira_token');
       setUser(null);
     } finally {
       setLoading(false);
@@ -31,20 +31,20 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const data = await authApi.login({ email, password });
-    localStorage.setItem('jandrishti_token', data.token);
+    localStorage.setItem('mira_token', data.token);
     setUser(data.user);
     return data.user;
   };
 
   const register = async (payload) => {
     const data = await authApi.register(payload);
-    localStorage.setItem('jandrishti_token', data.token);
+    localStorage.setItem('mira_token', data.token);
     setUser(data.user);
     return data.user;
   };
 
   const logout = () => {
-    localStorage.removeItem('jandrishti_token');
+    localStorage.removeItem('mira_token');
     setUser(null);
   };
 

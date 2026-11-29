@@ -113,7 +113,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
 
 const Topbar = ({ setIsOpen }) => {
   const location = useLocation();
-  const title = ROUTE_TITLES[location.pathname] || 'JanDrishti AI';
+  const title = ROUTE_TITLES[location.pathname] || 'MIRA';
 
   return (
     <header className="topbar">
