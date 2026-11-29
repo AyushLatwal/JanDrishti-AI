@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
 import {
   Home, Activity, BarChart2, MessageSquare, Lightbulb, Bell,
-  Settings as SettingsIcon, X, Menu, Flame, Users, Send, ShieldCheck, Plug, ShieldAlert, MapPin,
+  Settings as SettingsIcon, X, Menu, Flame, Users, ShieldCheck, Plug, ShieldAlert, MapPin,
 } from 'lucide-react';
 import { AuthProvider } from './context/AuthContext';
 import Overview from './pages/Overview';
@@ -11,7 +11,6 @@ import PlatformAnalytics from './pages/PlatformAnalytics';
 import PublicSentiment from './pages/PublicSentiment';
 import ViralContent from './pages/ViralContent';
 import InfluencerIntelligence from './pages/InfluencerIntelligence';
-import OutreachCollaboration from './pages/OutreachCollaboration';
 import AIRecommendations from './pages/AIRecommendations';
 import ProblemDetection from './pages/ProblemDetection';
 import GeoHeatmap from './pages/GeoHeatmap';
@@ -42,7 +41,6 @@ const NAV_GROUPS = [
     items: [
       { name: 'Public Sentiment', path: '/sentiment', icon: MessageSquare },
       { name: 'Influencers', path: '/influencers', icon: Users },
-      { name: 'Gov Outreach', path: '/outreach', icon: Send },
     ],
   },
   {
@@ -61,7 +59,6 @@ const ROUTE_TITLES = {
   '/viral': 'Viral Content',
   '/heatmap': 'Geographic Problem Heatmap',
   '/influencers': 'Influencer Intelligence',
-  '/outreach': 'Government Outreach',
   '/problems': 'AI Public Problem Detection',
   '/ai-insights': 'AI Recommendations',
   '/settings': 'Settings & Integrations',
@@ -74,10 +71,12 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
     <aside className={`sidebar ${isOpen ? 'open' : ''}`}>
       <div className="sidebar-header">
         <div className="brand-lockup">
-          <div className="brand-icon">
-            <ShieldCheck size={17} />
-          </div>
-          <span className="logo-text">JanDrishti AI</span>
+          <img
+            src="/mira-logo.jpg"
+            alt="MIRA Logo"
+            style={{ width: 34, height: 34, borderRadius: 8, objectFit: 'cover' }}
+          />
+          <span className="logo-text">MIRA</span>
         </div>
         <button className="menu-toggle" onClick={() => setIsOpen(false)}>
           <X size={20} />
@@ -106,9 +105,6 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
       </nav>
 
       <div className="sidebar-footer">
-        <Link to="/outreach" className="sidebar-cta" onClick={() => setIsOpen(false)}>
-          <Users size={15} /> Creator Outreach
-        </Link>
         <div className="version-tag">Live API • v1.0</div>
       </div>
     </aside>
@@ -165,7 +161,6 @@ export default function App() {
                 <Route path="/viral" element={<ViralContent />} />
                 <Route path="/heatmap" element={<GeoHeatmap />} />
                 <Route path="/influencers" element={<InfluencerIntelligence />} />
-                <Route path="/outreach" element={<OutreachCollaboration />} />
                 <Route path="/problems" element={<ProblemDetection />} />
                 <Route path="/ai-insights" element={<AIRecommendations />} />
                 <Route path="/settings" element={<SettingsPage />} />

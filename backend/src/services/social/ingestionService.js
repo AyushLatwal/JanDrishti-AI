@@ -45,7 +45,6 @@ export async function getIntegrationsStatus() {
     instagram: { configured: Boolean((env.META_ACCESS_TOKEN && env.META_IG_BUSINESS_ID) || igCount > 0) },
     metaOAuth: { configured: Boolean(env.META_APP_ID && env.META_APP_SECRET) },
     geminiAI: { configured: Boolean(env.GEMINI_API_KEY), model: env.GEMINI_MODEL },
-    smtpOutreach: { configured: Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) },
   };
 }
 

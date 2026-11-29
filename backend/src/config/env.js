@@ -35,12 +35,6 @@ const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
   INGESTION_CRON: z.string().default('0 */6 * * *'),
-
-  SMTP_HOST: z.string().optional().default(''),
-  SMTP_PORT: z.coerce.number().int().positive().default(587),
-  SMTP_USER: z.string().optional().default(''),
-  SMTP_PASS: z.string().optional().default(''),
-  SMTP_FROM: z.string().default('outreach@jandrishti.gov.in'),
 });
 
 const parsed = envSchema.safeParse(process.env);

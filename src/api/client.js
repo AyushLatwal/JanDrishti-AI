@@ -82,12 +82,6 @@ export const creatorsApi = {
   recalculate: (payload) => apiClient.post('/creators/recalculate', payload),
 };
 
-export const outreachApi = {
-  list: (params) => apiClient.get('/outreach', { params }),
-  create: (payload) => apiClient.post('/outreach', payload),
-  update: (id, payload) => apiClient.patch(`/outreach/${id}`, payload),
-};
-
 export const insightsApi = {
   list: (params) => apiClient.get('/ai-insights', { params }),
   generate: (payload) => apiClient.post('/ai-insights/generate', payload),

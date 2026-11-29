@@ -94,13 +94,12 @@ describe('JanDrishti AI Production Backend Integration Tests', () => {
   });
 
   it('Analytics endpoints return real zeroed aggregates when no posts exist', async () => {
-    const [overview, trends, platforms, viral, creators, outreach, insights] = await Promise.all([
+    const [overview, trends, platforms, viral, creators, insights] = await Promise.all([
       request(app).get('/api/v1/analytics/overview').set('Authorization', `Bearer ${authToken}`),
       request(app).get('/api/v1/analytics/trends').set('Authorization', `Bearer ${authToken}`),
       request(app).get('/api/v1/analytics/platforms').set('Authorization', `Bearer ${authToken}`),
       request(app).get('/api/v1/analytics/viral').set('Authorization', `Bearer ${authToken}`),
       request(app).get('/api/v1/creators').set('Authorization', `Bearer ${authToken}`),
-      request(app).get('/api/v1/outreach').set('Authorization', `Bearer ${authToken}`),
       request(app).get('/api/v1/ai-insights').set('Authorization', `Bearer ${authToken}`),
     ]);
 
@@ -112,7 +111,6 @@ describe('JanDrishti AI Production Backend Integration Tests', () => {
     assert.equal(platforms.status, 200);
     assert.equal(viral.status, 200);
     assert.equal(creators.status, 200);
-    assert.equal(outreach.status, 200);
     assert.equal(insights.status, 200);
   });
 });

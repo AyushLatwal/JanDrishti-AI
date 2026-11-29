@@ -6,7 +6,6 @@ import { authLimiter } from '../middleware/rateLimiter.js';
 import * as authCtrl from '../controllers/authController.js';
 import * as schemeCtrl from '../controllers/schemeController.js';
 import * as analyticsCtrl from '../controllers/analyticsController.js';
-import * as outreachCtrl from '../controllers/outreachController.js';
 import * as integrationsCtrl from '../controllers/integrationsController.js';
 
 const router = Router();
@@ -62,11 +61,6 @@ router.post('/sentiment/analyze', authenticate, authorize('admin', 'nodal_office
 router.get('/creators', authenticate, analyticsCtrl.listCreators);
 router.get('/creators/:id', authenticate, analyticsCtrl.getCreator);
 router.post('/creators/recalculate', authenticate, authorize('admin', 'nodal_officer'), analyticsCtrl.recalcCreators);
-
-// Government Outreach & Collaboration
-router.get('/outreach', authenticate, outreachCtrl.listOutreach);
-router.post('/outreach', authenticate, authorize('admin', 'nodal_officer'), validate(outreachCtrl.createOutreachSchema), outreachCtrl.createOutreach);
-router.patch('/outreach/:id', authenticate, authorize('admin', 'nodal_officer'), validate(outreachCtrl.updateOutreachSchema), outreachCtrl.updateOutreach);
 
 // AI Recommendations
 router.get('/ai-insights', authenticate, analyticsCtrl.listInsights);
