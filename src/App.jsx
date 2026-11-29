@@ -16,6 +16,7 @@ import AIRecommendations from './pages/AIRecommendations';
 import ProblemDetection from './pages/ProblemDetection';
 import GeoHeatmap from './pages/GeoHeatmap';
 import SettingsPage from './pages/SettingsPage';
+import ProblemChatbot from './components/ProblemChatbot';
 import './App.css';
 
 const NAV_GROUPS = [
@@ -148,6 +149,10 @@ export default function App() {
     <AuthProvider>
       <Router>
         <div className="app-container">
+          <div
+            className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`}
+            onClick={() => setSidebarOpen(false)}
+          />
           <Sidebar isOpen={sidebarOpen} setIsOpen={setSidebarOpen} />
           <div className="main-wrapper">
             <Topbar setIsOpen={setSidebarOpen} />
@@ -167,6 +172,7 @@ export default function App() {
               </Routes>
             </main>
           </div>
+          <ProblemChatbot />
         </div>
       </Router>
     </AuthProvider>

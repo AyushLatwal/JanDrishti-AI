@@ -234,7 +234,8 @@ export default function Overview() {
                   View all
                 </Link>
               </div>
-              <table>
+              <div className="table-scroll">
+                <table>
                 <thead>
                   <tr>
                     <th>Creator</th>
@@ -257,7 +258,8 @@ export default function Overview() {
                     ))
                   )}
                 </tbody>
-              </table>
+                </table>
+              </div>
             </div>
 
             <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
@@ -267,7 +269,8 @@ export default function Overview() {
                   Manage
                 </Link>
               </div>
-              <table>
+              <div className="table-scroll">
+                <table>
                 <thead>
                   <tr>
                     <th>Scheme</th>
@@ -286,7 +289,8 @@ export default function Overview() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                </table>
+              </div>
             </div>
           </div>
         </>

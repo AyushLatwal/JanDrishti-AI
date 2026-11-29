@@ -16,7 +16,7 @@ export default function PublicSentiment() {
     try {
       const [topicData, commentData] = await Promise.all([
         sentimentApi.topics(),
-        sentimentApi.comments({ ...(sentiment ? { sentiment } : {}), limit: 100 }),
+        sentimentApi.comments({ ...(sentiment ? { sentiment } : {}), limit: 200 }),
       ]);
       setTopics(topicData);
       setComments(commentData);
@@ -78,7 +78,7 @@ export default function PublicSentiment() {
           description="Sync a scheme from YouTube or Facebook to collect real citizen comments and classify their sentiment."
         />
       ) : (
-        <div className="charts-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+        <div className="equal-grid-2">
           <div className="card">
             <h3>Top Discussion Topics</h3>
             <div className="sentiment-list">

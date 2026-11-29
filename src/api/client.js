@@ -97,5 +97,6 @@ export const problemsApi = {
   list: (params) => apiClient.get('/problems', { params }),
   detect: (payload) => apiClient.post('/problems/detect', payload),
   updateStatus: (id, status) => apiClient.patch(`/problems/${id}`, { status }),
+  chat: (payload) => apiClient.post('/problems/chat', payload),
 };
 

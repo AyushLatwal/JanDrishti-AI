@@ -69,7 +69,7 @@ export default function ProblemDetection() {
           <h1>AI Public Problem Detection</h1>
           <p>Automatically clusters citizen complaints, questions, and negative feedback into actionable issues.</p>
         </div>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
           <select
             className="pill-control"
             value={schemeId}
@@ -87,7 +87,7 @@ export default function ProblemDetection() {
         </div>
       </div>
 
-      <div className="kpi-grid-4" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+      <div className="kpi-grid-3">
         <div className="card">
           <div className="kpi-card-top">
             <span className="kpi-label">Detected Problems</span>
@@ -187,4 +187,3 @@ export default function ProblemDetection() {
     </div>
   );
 }
-

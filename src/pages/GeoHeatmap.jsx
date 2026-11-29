@@ -91,7 +91,7 @@ export default function GeoHeatmap() {
         <div className="card">Loading geographic problem heatmap...</div>
       ) : (
         <>
-          <div className="charts-grid" style={{ gridTemplateColumns: '1.35fr 1fr' }}>
+          <div className="split-grid-2">
             <div className="card" style={{ position: 'relative' }}>
               <div className="chart-header">
                 <h3>India State Problem Map</h3>
