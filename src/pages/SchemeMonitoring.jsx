@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { schemesApi, ingestionApi } from '../api/client';
 import EmptyState from '../components/EmptyState';
 
@@ -55,6 +55,19 @@ export default function SchemeMonitoring() {
       setError(err.message);
     } finally {
       setSyncingId(null);
+    }
+  };
+
+  const handleDelete = async (scheme) => {
+    if (!window.confirm(`Delete "${scheme.name}" and ALL its posts, comments, problems, and insights from the database?`)) {
+      return;
+    }
+    setError('');
+    try {
+      await schemesApi.remove(scheme._id);
+      await loadSchemes();
+    } catch (err) {
+      setError(err.message);
     }
   };
 
@@ -125,15 +138,25 @@ export default function SchemeMonitoring() {
                   <td>{scheme.mentions ?? 0}</td>
                   <td>{scheme.sentimentScore !== null ? `${scheme.sentimentScore}/100` : 'Unprocessed'}</td>
                   <td>
-                    <button
-                      className="btn-primary"
-                      style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                      disabled={syncingId === scheme._id}
-                      onClick={() => handleSync(scheme._id)}
-                    >
-                      <RefreshCw size={14} />
-                      {syncingId === scheme._id ? 'Syncing...' : 'Sync APIs'}
-                    </button>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                      <button
+                        className="btn-primary"
+                        style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                        disabled={syncingId === scheme._id}
+                        onClick={() => handleSync(scheme._id)}
+                      >
+                        <RefreshCw size={14} />
+                        {syncingId === scheme._id ? 'Syncing...' : 'Sync APIs'}
+                      </button>
+                      <button
+                        className="btn-secondary"
+                        style={{ padding: '6px 10px', color: '#dc2626' }}
+                        onClick={() => handleDelete(scheme)}
+                        title="Delete scheme and all its data"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

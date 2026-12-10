@@ -2,6 +2,10 @@ import { z } from 'zod';
 import { Scheme } from '../models/Scheme.js';
 import { SocialPost } from '../models/SocialPost.js';
 import { Comment } from '../models/Comment.js';
+import { AIInsight } from '../models/AIInsight.js';
+import { PublicProblem } from '../models/PublicProblem.js';
+import { IngestionLog } from '../models/IngestionLog.js';
+import { Creator } from '../models/Creator.js';
 import { AppError, asyncHandler } from '../utils/errors.js';
 
 export const createSchemeSchema = z.object({
@@ -104,6 +108,17 @@ export const updateScheme = asyncHandler(async (req, res) => {
 export const deleteScheme = asyncHandler(async (req, res) => {
   const scheme = await Scheme.findByIdAndDelete(req.params.id);
   if (!scheme) throw new AppError('Scheme not found', 404, 'SCHEME_NOT_FOUND');
+
+  await Promise.all([
+    SocialPost.deleteMany({ schemeId: scheme._id }),
+    Comment.deleteMany({ schemeId: scheme._id }),
+    AIInsight.deleteMany({ schemeId: scheme._id }),
+    PublicProblem.deleteMany({ schemeId: scheme._id }),
+    IngestionLog.deleteMany({ schemeId: scheme._id }),
+    Creator.updateMany({ schemeIds: scheme._id }, { $pull: { schemeIds: scheme._id } }),
+  ]);
+  await Creator.deleteMany({ schemeIds: { $size: 0 } });
+
   res.json({ success: true, data: { deleted: true } });
 });
 

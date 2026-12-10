@@ -38,7 +38,7 @@ router.get('/schemes', authenticate, schemeCtrl.listSchemes);
 router.post('/schemes', authenticate, authorize('admin', 'nodal_officer'), validate(schemeCtrl.createSchemeSchema), schemeCtrl.createScheme);
 router.get('/schemes/:id', authenticate, schemeCtrl.getScheme);
 router.patch('/schemes/:id', authenticate, authorize('admin', 'nodal_officer'), validate(schemeCtrl.updateSchemeSchema), schemeCtrl.updateScheme);
-router.delete('/schemes/:id', authenticate, authorize('admin'), schemeCtrl.deleteScheme);
+router.delete('/schemes/:id', authenticate, authorize('admin', 'nodal_officer'), schemeCtrl.deleteScheme);
 
 // Real Social Media Ingestion
 router.post('/ingestion/sync', authenticate, authorize('admin', 'nodal_officer'), validate(analyticsCtrl.syncSchema), analyticsCtrl.triggerSync);
