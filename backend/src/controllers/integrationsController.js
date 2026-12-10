@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { env } from '../config/env.js';
 import { ConnectedAccount } from '../models/ConnectedAccount.js';
+import { getGeminiQuotaStatus, testGeminiKey } from '../services/ai/aiService.js';
 import { AppError, asyncHandler } from '../utils/errors.js';
 
 const META_GRAPH = 'https://graph.facebook.com/v21.0';
@@ -125,5 +126,15 @@ export const disconnectAccount = asyncHandler(async (req, res) => {
   const deleted = await ConnectedAccount.findByIdAndDelete(req.params.id);
   if (!deleted) throw new AppError('Connected account not found', 404, 'ACCOUNT_NOT_FOUND');
   res.json({ success: true, data: { deleted: true } });
+});
+
+export const geminiUsage = asyncHandler(async (_req, res) => {
+  const data = await getGeminiQuotaStatus();
+  res.json({ success: true, data });
+});
+
+export const geminiTest = asyncHandler(async (_req, res) => {
+  const data = await testGeminiKey();
+  res.json({ success: true, data });
 });
 

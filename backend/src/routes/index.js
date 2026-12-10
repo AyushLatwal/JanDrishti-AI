@@ -27,6 +27,8 @@ router.get('/integrations/accounts', authenticate, integrationsCtrl.listConnecte
 router.delete('/integrations/accounts/:id', authenticate, authorize('admin', 'nodal_officer'), integrationsCtrl.disconnectAccount);
 router.get('/integrations/meta/auth-url', authenticate, integrationsCtrl.getMetaAuthUrl);
 router.get('/integrations/meta/callback', integrationsCtrl.metaOAuthCallback);
+router.get('/integrations/gemini/usage', authenticate, integrationsCtrl.geminiUsage);
+router.post('/integrations/gemini/test', authenticate, authorize('admin', 'nodal_officer'), integrationsCtrl.geminiTest);
 
 // Auth
 router.post('/auth/register', authLimiter, validate(authCtrl.registerSchema), authCtrl.register);

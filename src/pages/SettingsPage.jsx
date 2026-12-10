@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { LogOut, CheckCircle, AlertCircle, Link2, Trash2 } from 'lucide-react';
+import { LogOut, CheckCircle, AlertCircle, Link2, Trash2, Activity, ExternalLink } from 'lucide-react';
 import { integrationsApi, ingestionApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -10,6 +10,9 @@ export default function SettingsPage() {
   const [status, setStatus] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [geminiStats, setGeminiStats] = useState(null);
+  const [testingGemini, setTestingGemini] = useState(false);
+  const [geminiTestResult, setGeminiTestResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [banner, setBanner] = useState('');
@@ -18,14 +21,16 @@ export default function SettingsPage() {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [sData, aData, lData] = await Promise.all([
+      const [sData, aData, lData, gData] = await Promise.all([
         integrationsApi.status(),
         integrationsApi.accounts(),
         ingestionApi.logs(),
+        integrationsApi.geminiUsage().catch(() => null),
       ]);
       setStatus(sData);
       setAccounts(aData);
       setLogs(lData);
+      setGeminiStats(gData);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -61,6 +66,20 @@ export default function SettingsPage() {
       await loadAll();
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleTestGemini = async () => {
+    setTestingGemini(true);
+    setGeminiTestResult(null);
+    try {
+      const res = await integrationsApi.testGemini();
+      setGeminiTestResult(res);
+      await loadAll();
+    } catch (err) {
+      setGeminiTestResult({ ok: false, message: err.message });
+    } finally {
+      setTestingGemini(false);
     }
   };
 
@@ -150,6 +169,84 @@ export default function SettingsPage() {
                 >
                   <Trash2 size={14} />
                 </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="card" style={{ marginBottom: '20px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
+          <div>
+            <h3 style={{ marginBottom: '4px' }}>Gemini API Usage & Live Health</h3>
+            <p style={{ fontSize: '0.83rem', color: '#6b7280' }}>
+              Tracks MIRA's daily Gemini requests ({geminiStats?.date || 'today'}) and tests whether your key has active quota.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <a
+              href="https://ai.dev/rate-limit"
+              target="_blank"
+              rel="noreferrer"
+              className="btn-secondary"
+              style={{ textDecoration: 'none' }}
+            >
+              Google Quota Dashboard <ExternalLink size={14} />
+            </a>
+            <button className="btn-primary" onClick={handleTestGemini} disabled={testingGemini}>
+              <Activity size={15} />
+              {testingGemini ? 'Testing Key...' : 'Test Gemini Key'}
+            </button>
+          </div>
+        </div>
+
+        {geminiTestResult && (
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: '10px',
+              marginBottom: '14px',
+              fontSize: '0.84rem',
+              background: geminiTestResult.ok ? '#f0fdf4' : '#fef2f2',
+              color: geminiTestResult.ok ? '#166534' : '#991b1b',
+              border: `1px solid ${geminiTestResult.ok ? '#bbf7d0' : '#fecaca'}`,
+            }}
+          >
+            <strong>{geminiTestResult.ok ? 'Key Active' : 'Quota / Error'}:</strong> {geminiTestResult.message}
+            {geminiTestResult.latencyMs ? ` (${geminiTestResult.latencyMs}ms)` : ''}
+            {geminiTestResult.retryAfter ? ` • Retry in ${geminiTestResult.retryAfter}` : ''}
+          </div>
+        )}
+
+        {geminiStats && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
+            <div className="sentiment-item">
+              <div className="kpi-title">Active Model</div>
+              <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{geminiStats.activeModel}</div>
+            </div>
+            <div className="sentiment-item">
+              <div className="kpi-title">Requests Today</div>
+              <div style={{ fontWeight: 700, fontSize: '1.1rem' }}>{geminiStats.totals?.requestsCount ?? 0}</div>
+            </div>
+            <div className="sentiment-item">
+              <div className="kpi-title">Succeeded Today</div>
+              <div style={{ fontWeight: 700, fontSize: '1.1rem', color: '#16a34a' }}>{geminiStats.totals?.successCount ?? 0}</div>
+            </div>
+            <div className="sentiment-item">
+              <div className="kpi-title">Quota Errors Today</div>
+              <div style={{ fontWeight: 700, fontSize: '1.1rem', color: '#dc2626' }}>{geminiStats.totals?.quotaErrorCount ?? 0}</div>
+            </div>
+          </div>
+        )}
+
+        {geminiStats?.models?.length > 0 && (
+          <div style={{ marginTop: '12px', fontSize: '0.8rem', color: '#4b5563', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {geminiStats.models.map((m) => (
+              <div key={m.model} style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '6px 10px', background: '#f9fafb', borderRadius: '8px' }}>
+                <span><strong>{m.model}</strong> ({m.requestsCount} reqs, {m.successCount} ok, {m.quotaErrorCount} quota errors)</span>
+                <span className={`status-badge ${m.lastStatus === 'ok' ? 'active' : 'monitoring'}`}>
+                  {m.lastStatus}{m.retryAfter ? ` • retry in ${m.retryAfter}` : ''}
+                </span>
               </div>
             ))}
           </div>

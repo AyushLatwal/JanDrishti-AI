@@ -59,6 +59,8 @@ export const integrationsApi = {
   accounts: () => apiClient.get('/integrations/accounts'),
   metaAuthUrl: () => apiClient.get('/integrations/meta/auth-url'),
   disconnectAccount: (id) => apiClient.delete(`/integrations/accounts/${id}`),
+  geminiUsage: () => apiClient.get('/integrations/gemini/usage'),
+  testGemini: () => apiClient.post('/integrations/gemini/test'),
 };
 
 export const analyticsApi = {

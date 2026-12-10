@@ -5,8 +5,102 @@ import { Comment } from '../../models/Comment.js';
 import { AIInsight } from '../../models/AIInsight.js';
 import { PublicProblem } from '../../models/PublicProblem.js';
 import { Scheme } from '../../models/Scheme.js';
+import { ApiUsage } from '../../models/ApiUsage.js';
 import { classifyLocally, isUnnecessaryComment } from './localNlp.js';
 import { AppError } from '../../utils/errors.js';
+
+function todayUTC() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function recordGeminiUsage(model, status, errorMessage = '') {
+  const retryMatch = errorMessage.match(/retry in ([\w.]+)/i);
+  const retryAfter = retryMatch ? retryMatch[1] : '';
+  const isSuccess = status === 'ok';
+  const isQuota = status === 'quota_exceeded';
+
+  await ApiUsage.findOneAndUpdate(
+    { service: 'gemini', date: todayUTC(), model },
+    {
+      $inc: {
+        requestsCount: 1,
+        successCount: isSuccess ? 1 : 0,
+        quotaErrorCount: isQuota ? 1 : 0,
+      },
+      $set: {
+        lastStatus: status,
+        lastError: isSuccess ? '' : errorMessage.slice(0, 300),
+        retryAfter,
+        lastCheckedAt: new Date(),
+      },
+    },
+    { upsert: true }
+  ).catch(() => {});
+}
+
+export async function getGeminiQuotaStatus() {
+  const today = todayUTC();
+  const records = await ApiUsage.find({ service: 'gemini', date: today })
+    .sort({ requestsCount: -1 })
+    .lean();
+
+  const totals = records.reduce(
+    (acc, r) => {
+      acc.requestsCount += r.requestsCount;
+      acc.successCount += r.successCount;
+      acc.quotaErrorCount += r.quotaErrorCount;
+      return acc;
+    },
+    { requestsCount: 0, successCount: 0, quotaErrorCount: 0 }
+  );
+
+  return {
+    date: today,
+    configured: Boolean(env.GEMINI_API_KEY),
+    activeModel: env.GEMINI_MODEL,
+    totals,
+    models: records,
+  };
+}
+
+export async function testGeminiKey() {
+  if (!env.GEMINI_API_KEY) {
+    throw new AppError('GEMINI_API_KEY is not configured.', 503, 'AI_NOT_CONFIGURED');
+  }
+
+  const model = env.GEMINI_MODEL;
+  const started = Date.now();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const data = await res.json();
+  const latencyMs = Date.now() - started;
+
+  if (res.ok) {
+    await recordGeminiUsage(model, 'ok');
+    return { ok: true, model, latencyMs, status: 'ok', message: 'Gemini API key is active and responding.' };
+  }
+
+  const msg = data?.error?.message || `Gemini HTTP ${res.status}`;
+  const status = res.status === 429 ? 'quota_exceeded' : res.status === 503 ? 'high_demand' : 'error';
+  await recordGeminiUsage(model, status, msg);
+
+  const retryMatch = msg.match(/retry in ([\w.]+)/i);
+  return {
+    ok: false,
+    model,
+    latencyMs,
+    status,
+    retryAfter: retryMatch ? retryMatch[1] : '',
+    message: msg,
+  };
+}
 
 async function callGemini(prompt, jsonMode = true) {
   if (!env.GEMINI_API_KEY) {
@@ -46,7 +140,10 @@ async function callGemini(prompt, jsonMode = true) {
 
       const data = await res.json();
       if (!res.ok) {
-        lastError = new Error(data?.error?.message || `Gemini HTTP ${res.status}`);
+        const msg = data?.error?.message || `Gemini HTTP ${res.status}`;
+        lastError = new Error(msg);
+        const usageStatus = res.status === 429 ? 'quota_exceeded' : res.status === 503 ? 'high_demand' : 'error';
+        await recordGeminiUsage(model, usageStatus, msg);
         if (res.status === 503 || res.status === 429) {
           await new Promise((r) => setTimeout(r, 700));
         }
@@ -56,8 +153,10 @@ async function callGemini(prompt, jsonMode = true) {
       let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!rawText) {
         lastError = new Error('Empty response from Gemini API');
+        await recordGeminiUsage(model, 'error', 'Empty response from Gemini API');
         continue;
       }
+      await recordGeminiUsage(model, 'ok');
       if (jsonMode) {
         rawText = rawText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
         return JSON.parse(rawText);
