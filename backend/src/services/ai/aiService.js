@@ -16,11 +16,20 @@ async function callGemini(prompt, jsonMode = true) {
     );
   }
 
-  const models = [...new Set([env.GEMINI_MODEL, 'gemini-3.5-flash-lite', 'gemini-flash-latest'])];
+  const models = [
+    ...new Set([
+      env.GEMINI_MODEL,
+      'gemini-3.5-flash-lite',
+      'gemini-flash-lite-latest',
+      'gemini-flash-latest',
+      'gemma-4-26b-a4b-it',
+    ]),
+  ];
   let lastError = null;
 
   for (const model of models) {
     try {
+      const isGemma = model.startsWith('gemma-');
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
       const res = await fetch(url, {
         method: 'POST',
@@ -28,7 +37,7 @@ async function callGemini(prompt, jsonMode = true) {
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
-            ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
+            ...(jsonMode && !isGemma ? { responseMimeType: 'application/json' } : {}),
             temperature: jsonMode ? 0.2 : 0.4,
           },
         }),
@@ -38,15 +47,22 @@ async function callGemini(prompt, jsonMode = true) {
       const data = await res.json();
       if (!res.ok) {
         lastError = new Error(data?.error?.message || `Gemini HTTP ${res.status}`);
+        if (res.status === 503 || res.status === 429) {
+          await new Promise((r) => setTimeout(r, 700));
+        }
         continue;
       }
 
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!rawText) {
         lastError = new Error('Empty response from Gemini API');
         continue;
       }
-      return jsonMode ? JSON.parse(rawText) : rawText;
+      if (jsonMode) {
+        rawText = rawText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+        return JSON.parse(rawText);
+      }
+      return rawText;
     } catch (err) {
       lastError = err;
     }
@@ -153,12 +169,12 @@ ${JSON.stringify(comments.map((c) => ({ id: String(c._id), text: c.text.slice(0,
     }
   };
 
-  // Run up to 3 chunks concurrently for fast throughput without hitting rate limits
-  for (let i = 0; i < postChunks.length; i += 3) {
-    await Promise.all(postChunks.slice(i, i + 3).map(processPostChunk));
+  // Run up to 2 chunks concurrently to avoid triggering Gemini 503/429 high-demand spikes
+  for (let i = 0; i < postChunks.length; i += 2) {
+    await Promise.all(postChunks.slice(i, i + 2).map(processPostChunk));
   }
-  for (let i = 0; i < commentChunks.length; i += 3) {
-    await Promise.all(commentChunks.slice(i, i + 3).map(processCommentChunk));
+  for (let i = 0; i < commentChunks.length; i += 2) {
+    await Promise.all(commentChunks.slice(i, i + 2).map(processCommentChunk));
   }
 
   return { processedPosts, processedComments, removedIrrelevantComments };
