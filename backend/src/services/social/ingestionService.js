@@ -212,8 +212,8 @@ export async function syncSchemeData(schemeId, platforms = ['youtube', 'x', 'fac
   await scheme.save();
 
   if (env.GEMINI_API_KEY) {
-    // Cap post-sync AI batches to 4 (100 items) so serverless sync stays fast under 60s
-    await analyzePendingContent(scheme._id, 25, 4).catch((err) =>
+    // Cap post-sync AI batches to 2 (40 items) so serverless sync finishes fast under 60s
+    await analyzePendingContent(scheme._id, 20, 2).catch((err) =>
       logger.warn({ err }, 'Post-ingestion AI analysis failed')
     );
   }

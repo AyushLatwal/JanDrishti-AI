@@ -18,11 +18,10 @@ async function callGemini(prompt, jsonMode = true) {
 
   const models = [
     ...new Set([
-      env.GEMINI_MODEL,
       'gemini-3.5-flash-lite',
       'gemini-flash-lite-latest',
+      env.GEMINI_MODEL,
       'gemini-flash-latest',
-      'gemma-4-26b-a4b-it',
     ]),
   ];
   let lastError = null;
@@ -41,7 +40,7 @@ async function callGemini(prompt, jsonMode = true) {
             temperature: jsonMode ? 0.2 : 0.4,
           },
         }),
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(18000),
       });
 
       const data = await res.json();
@@ -169,12 +168,12 @@ ${JSON.stringify(comments.map((c) => ({ id: String(c._id), text: c.text.slice(0,
     }
   };
 
-  // Run up to 2 chunks concurrently to avoid triggering Gemini 503/429 high-demand spikes
-  for (let i = 0; i < postChunks.length; i += 2) {
-    await Promise.all(postChunks.slice(i, i + 2).map(processPostChunk));
+  // Process sequentially so free-tier Gemini never gets burst 503s and stays well under Vercel's 60s limit
+  for (const chunkItems of postChunks) {
+    await processPostChunk(chunkItems);
   }
-  for (let i = 0; i < commentChunks.length; i += 2) {
-    await Promise.all(commentChunks.slice(i, i + 2).map(processCommentChunk));
+  for (const chunkItems of commentChunks) {
+    await processCommentChunk(chunkItems);
   }
 
   return { processedPosts, processedComments, removedIrrelevantComments };

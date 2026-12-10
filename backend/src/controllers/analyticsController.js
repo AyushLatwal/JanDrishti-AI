@@ -77,7 +77,7 @@ export const comments = asyncHandler(async (req, res) => {
 });
 
 export const analyzeSentiment = asyncHandler(async (req, res) => {
-  const result = await analyzePendingContent(req.body?.schemeId || null, 25, 8);
+  const result = await analyzePendingContent(req.body?.schemeId || null, 20, 3);
   res.json({ success: true, data: result });
 });
 
