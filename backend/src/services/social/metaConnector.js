@@ -4,6 +4,18 @@ import { ConnectedAccount } from '../../models/ConnectedAccount.js';
 
 const META_BASE = 'https://graph.facebook.com/v21.0';
 
+async function handleMetaTokenError(err, platform, accountId) {
+  const errCode = err.response?.data?.error?.code;
+  const errMsg = err.response?.data?.error?.message || err.message;
+  if (errCode === 190 || /expired|invalid oauth|session has expired/i.test(errMsg)) {
+    if (accountId) {
+      await ConnectedAccount.updateOne({ platform, accountId }, { $set: { isActive: false } }).catch(() => {});
+    }
+    throw new Error(`Meta ${platform} token expired. Reconnect via Settings → Continue with Facebook & Instagram.`);
+  }
+  throw err;
+}
+
 function matchesScheme(text, scheme) {
   const lower = (text || '').toLowerCase();
   const terms = [scheme.name, ...(scheme.keywords || []), ...(scheme.hashtags || [])]
@@ -35,14 +47,19 @@ export async function fetchFacebookData(scheme) {
   const comments = [];
 
   for (const target of targets) {
-    const res = await axios.get(`${META_BASE}/${target.pageId}/posts`, {
-      params: {
-        access_token: target.token,
-        fields: 'id,message,created_time,permalink_url,shares,likes.summary(true),comments.summary(true){id,message,from,created_time,like_count}',
-        limit: 25,
-      },
-      timeout: 15000,
-    });
+    let res;
+    try {
+      res = await axios.get(`${META_BASE}/${target.pageId}/posts`, {
+        params: {
+          access_token: target.token,
+          fields: 'id,message,created_time,permalink_url,shares,likes.summary(true),comments.summary(true){id,message,from,created_time,like_count}',
+          limit: 25,
+        },
+        timeout: 15000,
+      });
+    } catch (err) {
+      await handleMetaTokenError(err, 'facebook', target.pageId);
+    }
 
     const rawPosts = (res.data?.data || []).filter((p) => matchesScheme(p.message, scheme));
     for (const p of rawPosts) {
@@ -147,7 +164,7 @@ export async function fetchInstagramData(scheme) {
   } catch (err) {
     const msg = err.response?.data?.error?.message || '';
     if (!msg.includes('Instagram Public Content Access')) {
-      throw err;
+      await handleMetaTokenError(err, 'instagram', primary.igId);
     }
 
     for (const target of targets) {

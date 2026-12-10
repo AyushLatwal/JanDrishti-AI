@@ -54,11 +54,9 @@ export async function syncSchemeData(schemeId, platforms = ['youtube', 'x', 'fac
     throw new AppError('Scheme not found', 404, 'SCHEME_NOT_FOUND');
   }
 
-  const results = [];
-
-  for (const platform of platforms) {
+  const syncPlatform = async (platform) => {
     const connector = CONNECTORS[platform];
-    if (!connector) continue;
+    if (!connector) return null;
 
     const startedAt = new Date();
     try {
@@ -73,81 +71,105 @@ export async function syncSchemeData(schemeId, platforms = ['youtube', 'x', 'fac
           completedAt: new Date(),
           errorMessage: `Missing API credentials for ${platform}`,
         });
-        results.push({ platform, status: 'not_configured', postsFetched: 0, commentsFetched: 0 });
-        continue;
+        return { platform, status: 'not_configured', postsFetched: 0, commentsFetched: 0 };
       }
 
-      const creatorIdMap = new Map();
-      for (const c of data.creators) {
-        const creatorDoc = await Creator.findOneAndUpdate(
-          { platform: c.platform, externalChannelId: c.externalChannelId },
-          {
-            $set: {
-              name: c.name,
-              handle: c.handle,
-              profileUrl: c.profileUrl,
-              avatarUrl: c.avatarUrl,
-              followersCount: c.followersCount,
-              lastActiveAt: new Date(),
+      if (data.creators.length > 0) {
+        await Creator.bulkWrite(
+          data.creators.map((c) => ({
+            updateOne: {
+              filter: { platform: c.platform, externalChannelId: c.externalChannelId },
+              update: {
+                $set: {
+                  name: c.name,
+                  handle: c.handle,
+                  profileUrl: c.profileUrl,
+                  avatarUrl: c.avatarUrl,
+                  followersCount: c.followersCount,
+                  lastActiveAt: new Date(),
+                },
+                $addToSet: { schemeIds: scheme._id },
+              },
+              upsert: true,
             },
-            $addToSet: { schemeIds: scheme._id },
-          },
-          { upsert: true, new: true }
+          }))
         );
-        creatorIdMap.set(c.externalChannelId, creatorDoc._id);
       }
 
-      const postIdMap = new Map();
-      for (const p of data.posts) {
-        const { viralScore, isViral } = computeViralScore(p.metrics, p.publishedAt);
-        const creatorId = p.externalChannelId ? creatorIdMap.get(p.externalChannelId) || null : null;
-        const region = extractIndianState(`${p.title} ${p.content}`);
+      const creatorDocs = data.creators.length > 0
+        ? await Creator.find({
+            platform,
+            externalChannelId: { $in: data.creators.map((c) => c.externalChannelId) },
+          }).select('_id externalChannelId').lean()
+        : [];
+      const creatorIdMap = new Map(creatorDocs.map((c) => [c.externalChannelId, c._id]));
 
-        const postDoc = await SocialPost.findOneAndUpdate(
-          { platform: p.platform, externalId: p.externalId },
-          {
-            $set: {
-              schemeId: scheme._id,
-              creatorId,
-              authorName: p.authorName,
-              title: p.title,
-              content: p.content,
-              url: p.url,
-              hashtags: p.hashtags,
-              publishedAt: p.publishedAt,
-              metrics: p.metrics,
-              viralScore,
-              isViral,
-              region,
-            },
-          },
-          { upsert: true, new: true }
+      if (data.posts.length > 0) {
+        await SocialPost.bulkWrite(
+          data.posts.map((p) => {
+            const { viralScore, isViral } = computeViralScore(p.metrics, p.publishedAt);
+            const creatorId = p.externalChannelId ? creatorIdMap.get(p.externalChannelId) || null : null;
+            const region = extractIndianState(`${p.title} ${p.content}`);
+            return {
+              updateOne: {
+                filter: { platform: p.platform, externalId: p.externalId },
+                update: {
+                  $set: {
+                    schemeId: scheme._id,
+                    creatorId,
+                    authorName: p.authorName,
+                    title: p.title,
+                    content: p.content,
+                    url: p.url,
+                    hashtags: p.hashtags,
+                    publishedAt: p.publishedAt,
+                    metrics: p.metrics,
+                    viralScore,
+                    isViral,
+                    region,
+                  },
+                },
+                upsert: true,
+              },
+            };
+          })
         );
-        postIdMap.set(p.externalId, postDoc._id);
       }
 
-      let commentsSaved = 0;
+      const postDocs = data.posts.length > 0
+        ? await SocialPost.find({
+            platform,
+            externalId: { $in: data.posts.map((p) => p.externalId) },
+          }).select('_id externalId').lean()
+        : [];
+      const postIdMap = new Map(postDocs.map((p) => [p.externalId, p._id]));
+
+      const commentOps = [];
       for (const cm of data.comments) {
         const postId = postIdMap.get(cm.postExternalId);
         if (!postId) continue;
-
-        await Comment.findOneAndUpdate(
-          { platform: cm.platform, externalId: cm.externalId },
-          {
-            $set: {
-              postId,
-              schemeId: scheme._id,
-              authorName: cm.authorName,
-              text: cm.text,
-              publishedAt: cm.publishedAt,
-              likeCount: cm.likeCount,
-              region: extractIndianState(cm.text),
+        commentOps.push({
+          updateOne: {
+            filter: { platform: cm.platform, externalId: cm.externalId },
+            update: {
+              $set: {
+                postId,
+                schemeId: scheme._id,
+                authorName: cm.authorName,
+                text: cm.text,
+                publishedAt: cm.publishedAt,
+                likeCount: cm.likeCount,
+                region: extractIndianState(cm.text),
+              },
             },
+            upsert: true,
           },
-          { upsert: true }
-        );
-        commentsSaved += 1;
+        });
       }
+      if (commentOps.length > 0) {
+        await Comment.bulkWrite(commentOps);
+      }
+      const commentsSaved = commentOps.length;
 
       await IngestionLog.create({
         platform,
@@ -159,12 +181,12 @@ export async function syncSchemeData(schemeId, platforms = ['youtube', 'x', 'fac
         completedAt: new Date(),
       });
 
-      results.push({
+      return {
         platform,
         status: 'success',
         postsFetched: data.posts.length,
         commentsFetched: commentsSaved,
-      });
+      };
     } catch (err) {
       const apiDetail =
         err.response?.data?.error?.message ||
@@ -180,15 +202,18 @@ export async function syncSchemeData(schemeId, platforms = ['youtube', 'x', 'fac
         startedAt,
         completedAt: new Date(),
       });
-      results.push({ platform, status: 'failed', error: apiDetail });
+      return { platform, status: 'failed', error: apiDetail };
     }
-  }
+  };
+
+  const results = (await Promise.all(platforms.map(syncPlatform))).filter(Boolean);
 
   scheme.lastSyncedAt = new Date();
   await scheme.save();
 
   if (env.GEMINI_API_KEY) {
-    await analyzePendingContent(scheme._id).catch((err) =>
+    // Cap post-sync AI batches to 4 (100 items) so serverless sync stays fast under 60s
+    await analyzePendingContent(scheme._id, 25, 4).catch((err) =>
       logger.warn({ err }, 'Post-ingestion AI analysis failed')
     );
   }
