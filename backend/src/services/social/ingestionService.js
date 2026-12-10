@@ -9,6 +9,7 @@ import { fetchYouTubeData } from './youtubeConnector.js';
 import { fetchXData } from './xConnector.js';
 import { fetchFacebookData, fetchInstagramData } from './metaConnector.js';
 import { analyzePendingContent } from '../ai/aiService.js';
+import { isSensibleComment, classifyLocally } from '../ai/localNlp.js';
 import { recalculateCreators } from '../analyticsService.js';
 import { extractIndianState } from '../../utils/geoExtractor.js';
 import { AppError } from '../../utils/errors.js';
@@ -147,7 +148,7 @@ export async function syncSchemeData(schemeId, platforms = ['youtube', 'x', 'fac
       const commentOps = [];
       for (const cm of data.comments) {
         const postId = postIdMap.get(cm.postExternalId);
-        if (!postId) continue;
+        if (!postId || !isSensibleComment(cm.text)) continue;
         commentOps.push({
           updateOne: {
             filter: { platform: cm.platform, externalId: cm.externalId },
@@ -215,6 +216,47 @@ export async function syncSchemeData(schemeId, platforms = ['youtube', 'x', 'fac
     // Cap post-sync AI batches to 2 (40 items) so serverless sync finishes fast under 60s
     await analyzePendingContent(scheme._id, 20, 2).catch((err) =>
       logger.warn({ err }, 'Post-ingestion AI analysis failed')
+    );
+  }
+
+  // Classify any remaining unprocessed posts/comments locally in milliseconds so schemes never stay Unprocessed
+  const [remainingPosts, remainingComments] = await Promise.all([
+    SocialPost.find({ schemeId: scheme._id, 'sentiment.label': 'unprocessed' }).select('_id title content').lean(),
+    Comment.find({ schemeId: scheme._id, 'sentiment.label': 'unprocessed' }).select('_id text').lean(),
+  ]);
+
+  if (remainingPosts.length > 0) {
+    await SocialPost.bulkWrite(
+      remainingPosts.map((p) => {
+        const local = classifyLocally(`${p.title} ${p.content}`);
+        return {
+          updateOne: {
+            filter: { _id: p._id },
+            update: { $set: { sentiment: { label: local.sentiment, score: local.score }, topics: local.topics } },
+          },
+        };
+      })
+    );
+  }
+
+  if (remainingComments.length > 0) {
+    await Comment.bulkWrite(
+      remainingComments.map((c) => {
+        const local = classifyLocally(c.text);
+        return {
+          updateOne: {
+            filter: { _id: c._id },
+            update: {
+              $set: {
+                sentiment: { label: local.sentiment, score: local.score },
+                topics: local.topics,
+                isComplaint: local.isComplaint,
+                isQuestion: local.isQuestion,
+              },
+            },
+          },
+        };
+      })
     );
   }
   await recalculateCreators(scheme._id).catch((err) =>

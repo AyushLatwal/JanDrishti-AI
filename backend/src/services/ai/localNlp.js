@@ -56,6 +56,16 @@ export function isUnnecessaryComment(text = '') {
   return false;
 }
 
+export function isSensibleComment(text = '') {
+  if (isUnnecessaryComment(text)) return false;
+  const lower = text.toLowerCase();
+  if (text.includes('?') || CIVIC_KEYWORDS.some((kw) => lower.includes(kw))) {
+    return true;
+  }
+  const tokens = lower.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  return tokens.some((t) => POSITIVE_WORDS.includes(t) || NEGATIVE_WORDS.includes(t));
+}
+
 const TOPIC_KEYWORDS = [
   { topic: 'Payment & Benefit Delay', words: ['paisa', 'payment', 'installment', 'kist', 'account', 'bank', 'delay', 'pending', 'पैसा', 'किस्त'] },
   { topic: 'Eligibility & Registration', words: ['apply', 'registration', 'eligibility', 'eligible', 'form', 'document', 'aadhar', 'kyc', 'list', 'लिस्ट', 'आवेदन'] },
