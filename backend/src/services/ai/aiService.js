@@ -84,7 +84,7 @@ export async function analyzePendingContent(schemeId = null, batchSize = 25, max
   let removedIrrelevantComments = 0;
 
   // Clean up any existing greeting/spam comments in scope
-  const existingComments = await Comment.find(scopeFilter).select('_id text').limit(500).lean();
+  const existingComments = await Comment.find(scopeFilter).select('_id text').lean();
   const noiseIds = existingComments.filter((c) => isUnnecessaryComment(c.text)).map((c) => c._id);
   if (noiseIds.length > 0) {
     await Comment.deleteMany({ _id: { $in: noiseIds } });
