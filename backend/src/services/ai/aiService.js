@@ -5,6 +5,7 @@ import { Comment } from '../../models/Comment.js';
 import { AIInsight } from '../../models/AIInsight.js';
 import { PublicProblem } from '../../models/PublicProblem.js';
 import { Scheme } from '../../models/Scheme.js';
+import { classifyLocally } from './localNlp.js';
 import { AppError } from '../../utils/errors.js';
 
 async function callGemini(prompt, jsonMode = true) {
@@ -94,12 +95,27 @@ export async function analyzePendingContent(schemeId = null, batchSize = 25, max
   const commentChunks = chunk(allComments, batchSize);
 
   const processPostChunk = async (posts) => {
-    const prompt = `Analyze these government scheme social media posts. Return a JSON array with one object per item:
+    let results;
+    try {
+      const prompt = `Analyze these government scheme social media posts. Return a JSON array with one object per item:
 [{"id": string, "sentiment": "positive"|"negative"|"neutral", "score": number (-1 to 1), "topics": string[], "misinformationFlagged": boolean, "misinformationReason": string}]
 Items:
 ${JSON.stringify(posts.map((p) => ({ id: String(p._id), text: `${p.title} ${p.content}`.slice(0, 500) })))}`;
+      results = await callGeminiJSON(prompt);
+    } catch {
+      results = posts.map((p) => {
+        const local = classifyLocally(`${p.title} ${p.content}`);
+        return {
+          id: String(p._id),
+          sentiment: local.sentiment,
+          score: local.score,
+          topics: local.topics,
+          misinformationFlagged: false,
+          misinformationReason: '',
+        };
+      });
+    }
 
-    const results = await callGeminiJSON(prompt);
     const ops = (Array.isArray(results) ? results : []).map((r) => {
       const label = ['positive', 'negative', 'neutral'].includes(r.sentiment) ? r.sentiment : 'neutral';
       return {
@@ -125,7 +141,9 @@ ${JSON.stringify(posts.map((p) => ({ id: String(p._id), text: `${p.title} ${p.co
   };
 
   const processCommentChunk = async (comments) => {
-    const prompt = `You are filtering and classifying citizen comments on Indian government schemes.
+    let results;
+    try {
+      const prompt = `You are filtering and classifying citizen comments on Indian government schemes.
 For each comment:
 - Set "relevant": true ONLY if it contains meaningful feedback, an opinion, a question, a complaint, or discussion about the scheme, government, eligibility, benefits, or implementation.
 - Set "relevant": false for spam, self-promotion, channel plugs, emojis-only, generic praise/filler, or unrelated chatter.
@@ -134,8 +152,14 @@ Return a JSON array with one object per item:
 [{"id": string, "relevant": boolean, "sentiment": "positive"|"negative"|"neutral", "score": number (-1 to 1), "topics": string[], "isComplaint": boolean, "isQuestion": boolean}]
 Items:
 ${JSON.stringify(comments.map((c) => ({ id: String(c._id), text: c.text.slice(0, 350) })))}`;
+      results = await callGeminiJSON(prompt);
+    } catch {
+      results = comments.map((c) => ({
+        id: String(c._id),
+        ...classifyLocally(c.text),
+      }));
+    }
 
-    const results = await callGeminiJSON(prompt);
     const irrelevantIds = [];
     const ops = [];
     for (const r of Array.isArray(results) ? results : []) {
