@@ -13,8 +13,43 @@ const NEGATIVE_WORDS = [
 
 const SPAM_PATTERNS = [
   /https?:\/\//i,
-  /\b(subscribe|my channel|telegram|whatsapp|dm me|follow me|click here|earn money)\b/i,
+  /\b(subscribe|my channel|telegram|whatsapp|dm me|follow me|click here|earn money|promo)\b/i,
 ];
+
+const GREETING_FILLER_PATTERNS = [
+  /\b(good morning|good evening|good afternoon|good night|namaste|pranam|ram ram|radhe radhe|jai hind|jai bhim|jai shri)\b/i,
+  /\b(nice video|good video|great video|best video|awesome video|helpful video|super video|very nice|very good|god bless|love from|watching from)\b/i,
+  /^(hi|hello|hey|ok|okay|first|sir|sar|bhai|bhaiya|madam|mam)[\s,!.]*(sir|sar|ji|bhai|bhaiya|bro|good|nice|thanks|thank you)?[\s,!.]*$/i,
+];
+
+const CIVIC_KEYWORDS = [
+  'scheme', 'yojana', 'yojna', 'govt', 'government', 'sarkar', 'pm', 'modi', 'awas', 'awaas',
+  'pmay', 'kisan', 'ayushman', 'pmjay', 'mudra', 'surya', 'skill', 'pmkvy', 'card', 'list',
+  'paisa', 'money', 'payment', 'installment', 'kist', 'bank', 'account', 'loan', 'subsidy',
+  'apply', 'application', 'registration', 'form', 'portal', 'website', 'app', 'otp', 'kyc',
+  'aadhar', 'aadhaar', 'eligible', 'eligibility', 'benefit', 'hospital', 'treatment', 'house',
+  'ghar', 'job', 'training', 'certificate', 'delay', 'pending', 'rejected', 'approved',
+  'scam', 'fake', 'fraud', 'corrupt', 'corruption', 'problem', 'issue', 'error', 'kab', 'kaise',
+];
+
+export function isUnnecessaryComment(text = '') {
+  if (!text) return true;
+  if (SPAM_PATTERNS.some((rx) => rx.test(text))) return true;
+
+  const cleaned = text.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+  if (cleaned.length < 15) return true;
+
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length < 4) return true;
+
+  const lower = text.toLowerCase();
+  const hasCivicContext = CIVIC_KEYWORDS.some((kw) => lower.includes(kw)) || text.includes('?');
+  if (!hasCivicContext && words.length <= 10 && GREETING_FILLER_PATTERNS.some((rx) => rx.test(lower))) {
+    return true;
+  }
+
+  return false;
+}
 
 const TOPIC_KEYWORDS = [
   { topic: 'Payment & Benefit Delay', words: ['paisa', 'payment', 'installment', 'kist', 'account', 'bank', 'delay', 'pending'] },
@@ -25,9 +60,11 @@ const TOPIC_KEYWORDS = [
 ];
 
 export function classifyLocally(text = '') {
-  const lower = text.toLowerCase();
-  const isSpam = SPAM_PATTERNS.some((rx) => rx.test(lower)) || lower.trim().length < 12;
+  if (isUnnecessaryComment(text)) {
+    return { relevant: false, sentiment: 'neutral', score: 0, topics: [], isQuestion: false, isComplaint: false };
+  }
 
+  const lower = text.toLowerCase();
   let pos = 0;
   let neg = 0;
   for (const w of POSITIVE_WORDS) {
@@ -54,5 +91,5 @@ export function classifyLocally(text = '') {
   const isQuestion = /\?|kaise|kab|kya|how|when|where|which/i.test(lower);
   const isComplaint = sentiment === 'negative';
 
-  return { relevant: !isSpam, sentiment, score, topics, isQuestion, isComplaint };
+  return { relevant: true, sentiment, score, topics, isQuestion, isComplaint };
 }

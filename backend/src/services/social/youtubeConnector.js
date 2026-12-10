@@ -1,21 +1,11 @@
 import axios from 'axios';
 import { env } from '../../config/env.js';
+import { isUnnecessaryComment } from '../ai/localNlp.js';
 
 const YT_BASE = 'https://www.googleapis.com/youtube/v3';
 
-const SPAM_PATTERNS = [
-  /https?:\/\//i,
-  /\b(subscribe|my channel|telegram|whatsapp|dm me|follow me|click here|earn money|promo)\b/i,
-  /^(nice|good|great|super|awesome|thanks|thank you|ok|okay|first|hi|hello|jai hind)[!.\s]*$/i,
-];
-
 function isMeaningfulComment(text) {
-  if (!text) return false;
-  if (SPAM_PATTERNS.some((rx) => rx.test(text))) return false;
-  const cleaned = text.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
-  if (cleaned.length < 15) return false;
-  const words = cleaned.split(/\s+/).filter(Boolean);
-  return words.length >= 4;
+  return !isUnnecessaryComment(text);
 }
 
 export async function fetchYouTubeData(scheme, maxResults = 50) {

@@ -5,7 +5,7 @@ import { Comment } from '../../models/Comment.js';
 import { AIInsight } from '../../models/AIInsight.js';
 import { PublicProblem } from '../../models/PublicProblem.js';
 import { Scheme } from '../../models/Scheme.js';
-import { classifyLocally } from './localNlp.js';
+import { classifyLocally, isUnnecessaryComment } from './localNlp.js';
 import { AppError } from '../../utils/errors.js';
 
 async function callGemini(prompt, jsonMode = true) {
@@ -76,12 +76,20 @@ async function callGeminiJSON(prompt) {
 }
 
 export async function analyzePendingContent(schemeId = null, batchSize = 25, maxBatches = 60) {
-  const baseFilter = { 'sentiment.label': 'unprocessed' };
-  if (schemeId) baseFilter.schemeId = schemeId;
+  const scopeFilter = schemeId ? { schemeId } : {};
+  const baseFilter = { 'sentiment.label': 'unprocessed', ...scopeFilter };
 
   let processedPosts = 0;
   let processedComments = 0;
   let removedIrrelevantComments = 0;
+
+  // Clean up any existing greeting/spam comments in scope
+  const existingComments = await Comment.find(scopeFilter).select('_id text').limit(500).lean();
+  const noiseIds = existingComments.filter((c) => isUnnecessaryComment(c.text)).map((c) => c._id);
+  if (noiseIds.length > 0) {
+    await Comment.deleteMany({ _id: { $in: noiseIds } });
+    removedIrrelevantComments += noiseIds.length;
+  }
 
   const [allPosts, allComments] = await Promise.all([
     SocialPost.find(baseFilter).limit(batchSize * maxBatches).lean(),
