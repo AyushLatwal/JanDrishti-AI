@@ -1,22 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import { Sparkles } from 'lucide-react';
-import { sentimentApi } from '../api/client';
+import { sentimentApi, schemesApi } from '../api/client';
 import EmptyState from '../components/EmptyState';
 
 export default function PublicSentiment() {
   const [topics, setTopics] = useState([]);
   const [comments, setComments] = useState([]);
+  const [schemes, setSchemes] = useState([]);
+  const [schemeId, setSchemeId] = useState('');
   const [filter, setFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
   const [message, setMessage] = useState('');
 
-  const loadData = async (sentiment = filter) => {
+  useEffect(() => {
+    schemesApi.list().then(setSchemes).catch(() => {});
+  }, []);
+
+  const loadData = async (selectedScheme = schemeId, sentiment = filter) => {
     setLoading(true);
     try {
+      const topicParams = selectedScheme ? { schemeId: selectedScheme } : {};
+      const commentParams = {
+        ...(selectedScheme ? { schemeId: selectedScheme } : {}),
+        ...(sentiment ? { sentiment } : {}),
+        limit: 200,
+      };
       const [topicData, commentData] = await Promise.all([
-        sentimentApi.topics(),
-        sentimentApi.comments({ ...(sentiment ? { sentiment } : {}), limit: 200 }),
+        sentimentApi.topics(topicParams),
+        sentimentApi.comments(commentParams),
       ]);
       setTopics(topicData);
       setComments(commentData);
@@ -25,21 +37,21 @@ export default function PublicSentiment() {
     }
   };
 
-  useEffect(() => { loadData(); }, [filter]);
+  useEffect(() => { loadData(schemeId, filter); }, [schemeId, filter]);
 
   const handleAnalyze = async () => {
     setAnalyzing(true);
     setMessage('');
     try {
-      const res = await sentimentApi.analyze({});
+      const res = await sentimentApi.analyze(schemeId ? { schemeId } : {});
       if (res.processedPosts === 0 && res.processedComments === 0 && (res.removedIrrelevantComments ?? 0) === 0) {
-        setMessage('All synced posts and comments are already classified. Sync a scheme to analyze new data.');
+        setMessage('All synced posts and comments for this selection are already classified.');
       } else {
         setMessage(
           `Analyzed ${res.processedPosts} posts and ${res.processedComments} relevant comments (removed ${res.removedIrrelevantComments ?? 0} unnecessary comments).`
         );
       }
-      await loadData();
+      await loadData(schemeId, filter);
     } catch (err) {
       setMessage(err.message);
     } finally {
@@ -54,12 +66,19 @@ export default function PublicSentiment() {
           <h1>Public Sentiment Explorer</h1>
           <p>Real citizen comments, extracted topics, and AI-classified sentiment.</p>
         </div>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <select className="form-input" style={{ width: 'auto' }} value={filter} onChange={(e) => setFilter(e.target.value)}>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <select className="pill-control" value={schemeId} onChange={(e) => setSchemeId(e.target.value)}>
+            <option value="">All Schemes</option>
+            {schemes.map((s) => (
+              <option key={s._id} value={s._id}>{s.name}</option>
+            ))}
+          </select>
+          <select className="pill-control" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="">All Sentiments</option>
             <option value="positive">Positive</option>
             <option value="negative">Negative</option>
             <option value="neutral">Neutral</option>
+            <option value="unprocessed">Unprocessed</option>
           </select>
           <button className="generate-btn" onClick={handleAnalyze} disabled={analyzing}>
             <Sparkles size={16} />
@@ -74,8 +93,8 @@ export default function PublicSentiment() {
         <div className="card">Loading sentiment data...</div>
       ) : topics.length === 0 && comments.length === 0 ? (
         <EmptyState
-          title="No Citizen Comments Synced Yet"
-          description="Sync a scheme from YouTube or Facebook to collect real citizen comments and classify their sentiment."
+          title="No Citizen Comments Found"
+          description="Sync this scheme from YouTube or Facebook to collect real citizen comments and classify their sentiment."
         />
       ) : (
         <div className="equal-grid-2">
@@ -103,7 +122,7 @@ export default function PublicSentiment() {
               {comments.map((c) => {
                 const border =
                   c.sentiment?.label === 'positive' ? '#10b981' :
-                    c.sentiment?.label === 'negative' ? '#ef4444' : '#94a3b8';
+                  c.sentiment?.label === 'negative' ? '#ef4444' : '#94a3b8';
                 return (
                   <div key={c._id} className="sentiment-item" style={{ borderLeft: `4px solid ${border}` }}>
                     <p style={{ fontSize: '0.875rem' }}>{c.text}</p>
@@ -120,4 +139,3 @@ export default function PublicSentiment() {
     </div>
   );
 }
-
