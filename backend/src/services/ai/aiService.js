@@ -94,23 +94,32 @@ async function updateKeyStats(keyId, status, errorMessage = '') {
   const sameDay = existing?.lastUsedDate === today;
   const retryMatch = errorMessage.match(/retry in ([\w.]+)/i);
 
-  await GeminiKey.updateOne(
-    { _id: keyId },
-    {
-      $set: {
-        lastStatus: status,
-        lastError: status === 'ok' ? '' : errorMessage.slice(0, 300),
-        retryAfter: retryMatch ? retryMatch[1] : '',
-        lastUsedDate: today,
-        lastCheckedAt: new Date(),
-        ...(sameDay ? {} : { requestsToday: 0, successToday: 0 }),
-      },
-      $inc: {
-        requestsToday: 1,
-        successToday: status === 'ok' ? 1 : 0,
-      },
-    }
-  ).catch(() => {});
+  const updateOp = sameDay
+    ? {
+        $set: {
+          lastStatus: status,
+          lastError: status === 'ok' ? '' : errorMessage.slice(0, 300),
+          retryAfter: retryMatch ? retryMatch[1] : '',
+          lastCheckedAt: new Date(),
+        },
+        $inc: {
+          requestsToday: 1,
+          successToday: status === 'ok' ? 1 : 0,
+        },
+      }
+    : {
+        $set: {
+          lastStatus: status,
+          lastError: status === 'ok' ? '' : errorMessage.slice(0, 300),
+          retryAfter: retryMatch ? retryMatch[1] : '',
+          lastUsedDate: today,
+          lastCheckedAt: new Date(),
+          requestsToday: 1,
+          successToday: status === 'ok' ? 1 : 0,
+        },
+      };
+
+  await GeminiKey.updateOne({ _id: keyId }, updateOp).catch(() => {});
 }
 
 export async function listGeminiKeys() {
