@@ -8,6 +8,7 @@ import {
   listGeminiKeys,
   addGeminiKey,
   deleteGeminiKey,
+  resetGeminiUsage,
 } from '../services/ai/aiService.js';
 import { AppError, asyncHandler } from '../utils/errors.js';
 
@@ -162,6 +163,11 @@ export const createGeminiKey = asyncHandler(async (req, res) => {
 
 export const removeGeminiKey = asyncHandler(async (req, res) => {
   const result = await deleteGeminiKey(req.params.id);
+  res.json({ success: true, data: result });
+});
+
+export const resetUsage = asyncHandler(async (_req, res) => {
+  const result = await resetGeminiUsage();
   res.json({ success: true, data: result });
 });
 

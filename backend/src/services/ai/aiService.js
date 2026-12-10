@@ -157,6 +157,11 @@ export async function deleteGeminiKey(id) {
   return { deleted: true };
 }
 
+export async function resetGeminiUsage() {
+  await ApiUsage.deleteMany({ service: 'gemini', date: todayUTC() });
+  return { reset: true };
+}
+
 export async function testGeminiKey(keyId = null) {
   let targetKey = env.GEMINI_API_KEY;
   if (keyId) {

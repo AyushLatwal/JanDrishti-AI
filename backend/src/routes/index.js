@@ -28,6 +28,7 @@ router.delete('/integrations/accounts/:id', authenticate, authorize('admin', 'no
 router.get('/integrations/meta/auth-url', authenticate, integrationsCtrl.getMetaAuthUrl);
 router.get('/integrations/meta/callback', integrationsCtrl.metaOAuthCallback);
 router.get('/integrations/gemini/usage', authenticate, integrationsCtrl.geminiUsage);
+router.post('/integrations/gemini/usage/reset', authenticate, authorize('admin', 'nodal_officer'), integrationsCtrl.resetUsage);
 router.post('/integrations/gemini/test', authenticate, authorize('admin', 'nodal_officer'), integrationsCtrl.geminiTest);
 router.get('/integrations/gemini/keys', authenticate, integrationsCtrl.getGeminiKeys);
 router.post('/integrations/gemini/keys', authenticate, authorize('admin', 'nodal_officer'), validate(integrationsCtrl.addGeminiKeySchema), integrationsCtrl.createGeminiKey);

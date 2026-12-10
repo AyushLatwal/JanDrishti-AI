@@ -112,6 +112,16 @@ export default function SettingsPage() {
     }
   };
 
+  const handleResetUsage = async () => {
+    try {
+      await integrationsApi.resetGeminiUsage();
+      setGeminiTestResult(null);
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   return (
     <div>
       <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -222,6 +232,9 @@ export default function SettingsPage() {
             >
               Google Quota Dashboard <ExternalLink size={14} />
             </a>
+            <button type="button" className="btn-secondary" onClick={handleResetUsage}>
+              Reset Counter
+            </button>
             <button className="btn-primary" onClick={() => handleTestGemini()} disabled={testingGemini}>
               <Activity size={15} />
               {testingGemini ? 'Testing Key...' : 'Test Active Key'}
