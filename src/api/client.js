@@ -60,7 +60,10 @@ export const integrationsApi = {
   metaAuthUrl: () => apiClient.get('/integrations/meta/auth-url'),
   disconnectAccount: (id) => apiClient.delete(`/integrations/accounts/${id}`),
   geminiUsage: () => apiClient.get('/integrations/gemini/usage'),
-  testGemini: () => apiClient.post('/integrations/gemini/test'),
+  testGemini: (keyId = null) => apiClient.post('/integrations/gemini/test', keyId ? { keyId } : {}),
+  geminiKeys: () => apiClient.get('/integrations/gemini/keys'),
+  addGeminiKey: (payload) => apiClient.post('/integrations/gemini/keys', payload),
+  deleteGeminiKey: (id) => apiClient.delete(`/integrations/gemini/keys/${id}`),
 };
 
 export const analyticsApi = {

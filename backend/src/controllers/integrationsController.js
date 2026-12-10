@@ -1,7 +1,14 @@
 import axios from 'axios';
 import { env } from '../config/env.js';
+import { z } from 'zod';
 import { ConnectedAccount } from '../models/ConnectedAccount.js';
-import { getGeminiQuotaStatus, testGeminiKey } from '../services/ai/aiService.js';
+import {
+  getGeminiQuotaStatus,
+  testGeminiKey,
+  listGeminiKeys,
+  addGeminiKey,
+  deleteGeminiKey,
+} from '../services/ai/aiService.js';
 import { AppError, asyncHandler } from '../utils/errors.js';
 
 const META_GRAPH = 'https://graph.facebook.com/v21.0';
@@ -133,8 +140,28 @@ export const geminiUsage = asyncHandler(async (_req, res) => {
   res.json({ success: true, data });
 });
 
-export const geminiTest = asyncHandler(async (_req, res) => {
-  const data = await testGeminiKey();
+export const addGeminiKeySchema = z.object({
+  label: z.string().min(2).max(80),
+  apiKey: z.string().min(20).max(200),
+});
+
+export const geminiTest = asyncHandler(async (req, res) => {
+  const data = await testGeminiKey(req.body?.keyId || null);
   res.json({ success: true, data });
+});
+
+export const getGeminiKeys = asyncHandler(async (_req, res) => {
+  const keys = await listGeminiKeys();
+  res.json({ success: true, data: keys });
+});
+
+export const createGeminiKey = asyncHandler(async (req, res) => {
+  const created = await addGeminiKey(req.body);
+  res.status(201).json({ success: true, data: created });
+});
+
+export const removeGeminiKey = asyncHandler(async (req, res) => {
+  const result = await deleteGeminiKey(req.params.id);
+  res.json({ success: true, data: result });
 });
 

@@ -5,6 +5,7 @@ import { SocialPost } from '../../models/SocialPost.js';
 import { Comment } from '../../models/Comment.js';
 import { IngestionLog } from '../../models/IngestionLog.js';
 import { ConnectedAccount } from '../../models/ConnectedAccount.js';
+import { GeminiKey } from '../../models/GeminiKey.js';
 import { fetchYouTubeData } from './youtubeConnector.js';
 import { fetchXData } from './xConnector.js';
 import { fetchFacebookData, fetchInstagramData } from './metaConnector.js';
@@ -34,9 +35,10 @@ function computeViralScore(metrics, publishedAt) {
 }
 
 export async function getIntegrationsStatus() {
-  const [fbCount, igCount] = await Promise.all([
+  const [fbCount, igCount, geminiDbCount] = await Promise.all([
     ConnectedAccount.countDocuments({ platform: 'facebook', isActive: true }),
     ConnectedAccount.countDocuments({ platform: 'instagram', isActive: true }),
+    GeminiKey.countDocuments({ isActive: true }),
   ]);
 
   return {
@@ -45,7 +47,7 @@ export async function getIntegrationsStatus() {
     facebook: { configured: Boolean((env.META_ACCESS_TOKEN && env.META_PAGE_ID) || fbCount > 0) },
     instagram: { configured: Boolean((env.META_ACCESS_TOKEN && env.META_IG_BUSINESS_ID) || igCount > 0) },
     metaOAuth: { configured: Boolean(env.META_APP_ID && env.META_APP_SECRET) },
-    geminiAI: { configured: Boolean(env.GEMINI_API_KEY), model: env.GEMINI_MODEL },
+    geminiAI: { configured: Boolean(env.GEMINI_API_KEY || geminiDbCount > 0), model: env.GEMINI_MODEL },
   };
 }
 

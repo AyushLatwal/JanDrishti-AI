@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { LogOut, CheckCircle, AlertCircle, Link2, Trash2, Activity, ExternalLink } from 'lucide-react';
+import { LogOut, CheckCircle, AlertCircle, Link2, Trash2, Activity, ExternalLink, Plus } from 'lucide-react';
 import { integrationsApi, ingestionApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -11,6 +11,9 @@ export default function SettingsPage() {
   const [accounts, setAccounts] = useState([]);
   const [logs, setLogs] = useState([]);
   const [geminiStats, setGeminiStats] = useState(null);
+  const [geminiKeys, setGeminiKeys] = useState([]);
+  const [newKeyForm, setNewKeyForm] = useState({ label: '', apiKey: '' });
+  const [addingKey, setAddingKey] = useState(false);
   const [testingGemini, setTestingGemini] = useState(false);
   const [geminiTestResult, setGeminiTestResult] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -21,16 +24,18 @@ export default function SettingsPage() {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [sData, aData, lData, gData] = await Promise.all([
+      const [sData, aData, lData, gData, kData] = await Promise.all([
         integrationsApi.status(),
         integrationsApi.accounts(),
         ingestionApi.logs(),
         integrationsApi.geminiUsage().catch(() => null),
+        integrationsApi.geminiKeys().catch(() => []),
       ]);
       setStatus(sData);
       setAccounts(aData);
       setLogs(lData);
       setGeminiStats(gData);
+      setGeminiKeys(kData);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -69,17 +74,41 @@ export default function SettingsPage() {
     }
   };
 
-  const handleTestGemini = async () => {
+  const handleTestGemini = async (keyId = null) => {
     setTestingGemini(true);
     setGeminiTestResult(null);
     try {
-      const res = await integrationsApi.testGemini();
+      const res = await integrationsApi.testGemini(keyId);
       setGeminiTestResult(res);
       await loadAll();
     } catch (err) {
       setGeminiTestResult({ ok: false, message: err.message });
     } finally {
       setTestingGemini(false);
+    }
+  };
+
+  const handleAddGeminiKey = async (e) => {
+    e.preventDefault();
+    setAddingKey(true);
+    setError('');
+    try {
+      await integrationsApi.addGeminiKey(newKeyForm);
+      setNewKeyForm({ label: '', apiKey: '' });
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAddingKey(false);
+    }
+  };
+
+  const handleDeleteGeminiKey = async (id) => {
+    try {
+      await integrationsApi.deleteGeminiKey(id);
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
     }
   };
 
@@ -193,9 +222,9 @@ export default function SettingsPage() {
             >
               Google Quota Dashboard <ExternalLink size={14} />
             </a>
-            <button className="btn-primary" onClick={handleTestGemini} disabled={testingGemini}>
+            <button className="btn-primary" onClick={() => handleTestGemini()} disabled={testingGemini}>
               <Activity size={15} />
-              {testingGemini ? 'Testing Key...' : 'Test Gemini Key'}
+              {testingGemini ? 'Testing Key...' : 'Test Active Key'}
             </button>
           </div>
         </div>
@@ -251,6 +280,72 @@ export default function SettingsPage() {
             ))}
           </div>
         )}
+
+        <div style={{ marginTop: '18px', paddingTop: '16px', borderTop: '1px solid #f1f3f5' }}>
+          <h4 style={{ fontSize: '0.9rem', marginBottom: '6px' }}>Gemini API Key Pool (Auto-Rotation Across Accounts)</h4>
+          <p style={{ fontSize: '0.8rem', color: '#6b7280', marginBottom: '12px' }}>
+            Add Gemini API keys from any Google account. When one key hits its daily limit, MIRA automatically rotates to the next active key without redeploying.
+          </p>
+
+          <form onSubmit={handleAddGeminiKey} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', marginBottom: '12px' }}>
+            <input
+              className="form-input"
+              required
+              placeholder="Label (e.g. Account 2)"
+              value={newKeyForm.label}
+              onChange={(e) => setNewKeyForm({ ...newKeyForm, label: e.target.value })}
+            />
+            <input
+              className="form-input"
+              type="password"
+              required
+              placeholder="Paste Gemini API Key (AIza...)"
+              value={newKeyForm.apiKey}
+              onChange={(e) => setNewKeyForm({ ...newKeyForm, apiKey: e.target.value })}
+            />
+            <button type="submit" className="btn-primary" disabled={addingKey}>
+              <Plus size={15} /> {addingKey ? 'Adding...' : 'Add Key'}
+            </button>
+          </form>
+
+          {geminiKeys.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {geminiKeys.map((k) => (
+                <div key={k._id} className="sentiment-item" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: '0.86rem' }}>
+                      {k.label} <span style={{ color: '#6b7280', fontWeight: 400 }}>({k.maskedKey})</span>
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: '#6b7280' }}>
+                      Today: {k.requestsToday} reqs ({k.successToday} ok) • Status: <strong>{k.lastStatus}</strong>
+                      {k.retryAfter ? ` • retry in ${k.retryAfter}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ padding: '5px 10px', fontSize: '0.78rem' }}
+                      disabled={testingGemini}
+                      onClick={() => handleTestGemini(k._id)}
+                    >
+                      Test
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ padding: '5px 8px', color: '#dc2626' }}
+                      onClick={() => handleDeleteGeminiKey(k._id)}
+                      title="Remove key"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {loading ? (

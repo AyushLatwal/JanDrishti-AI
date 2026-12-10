@@ -6,6 +6,7 @@ import { AIInsight } from '../../models/AIInsight.js';
 import { PublicProblem } from '../../models/PublicProblem.js';
 import { Scheme } from '../../models/Scheme.js';
 import { ApiUsage } from '../../models/ApiUsage.js';
+import { GeminiKey } from '../../models/GeminiKey.js';
 import { classifyLocally, isUnnecessaryComment } from './localNlp.js';
 import { AppError } from '../../utils/errors.js';
 
@@ -63,14 +64,111 @@ export async function getGeminiQuotaStatus() {
   };
 }
 
-export async function testGeminiKey() {
-  if (!env.GEMINI_API_KEY) {
-    throw new AppError('GEMINI_API_KEY is not configured.', 503, 'AI_NOT_CONFIGURED');
+function maskKey(key) {
+  if (!key || key.length < 10) return '****';
+  return `${key.slice(0, 6)}...${key.slice(-4)}`;
+}
+
+async function getCandidateKeys() {
+  const today = todayUTC();
+  const dbKeys = await GeminiKey.find({ isActive: true }).select('+apiKey').sort({ createdAt: 1 }).lean();
+
+  const candidates = [];
+  for (const k of dbKeys) {
+    // Reset daily status if it's a new UTC day
+    const isSameDay = k.lastUsedDate === today;
+    if (isSameDay && k.lastStatus === 'quota_exceeded') continue;
+    candidates.push({ id: k._id, apiKey: k.apiKey });
+  }
+
+  if (env.GEMINI_API_KEY && !candidates.some((c) => c.apiKey === env.GEMINI_API_KEY)) {
+    candidates.push({ id: null, apiKey: env.GEMINI_API_KEY });
+  }
+  return candidates;
+}
+
+async function updateKeyStats(keyId, status, errorMessage = '') {
+  if (!keyId) return;
+  const today = todayUTC();
+  const existing = await GeminiKey.findById(keyId).select('lastUsedDate').lean();
+  const sameDay = existing?.lastUsedDate === today;
+  const retryMatch = errorMessage.match(/retry in ([\w.]+)/i);
+
+  await GeminiKey.updateOne(
+    { _id: keyId },
+    {
+      $set: {
+        lastStatus: status,
+        lastError: status === 'ok' ? '' : errorMessage.slice(0, 300),
+        retryAfter: retryMatch ? retryMatch[1] : '',
+        lastUsedDate: today,
+        lastCheckedAt: new Date(),
+        ...(sameDay ? {} : { requestsToday: 0, successToday: 0 }),
+      },
+      $inc: {
+        requestsToday: 1,
+        successToday: status === 'ok' ? 1 : 0,
+      },
+    }
+  ).catch(() => {});
+}
+
+export async function listGeminiKeys() {
+  const today = todayUTC();
+  const keys = await GeminiKey.find().sort({ createdAt: -1 }).lean();
+  return keys.map((k) => ({
+    ...k,
+    requestsToday: k.lastUsedDate === today ? k.requestsToday : 0,
+    successToday: k.lastUsedDate === today ? k.successToday : 0,
+    lastStatus: k.lastUsedDate !== today && k.lastStatus === 'quota_exceeded' ? 'untested' : k.lastStatus,
+  }));
+}
+
+export async function addGeminiKey({ label, apiKey }) {
+  const trimmed = apiKey.trim();
+  if (trimmed.length < 20) {
+    throw new AppError('Invalid Gemini API key format', 400, 'INVALID_API_KEY');
+  }
+  const maskedKey = maskKey(trimmed);
+  const existing = await GeminiKey.findOne({ maskedKey, label: label.trim() });
+  if (existing) {
+    throw new AppError('A key with this label already exists', 409, 'KEY_EXISTS');
+  }
+  const doc = await GeminiKey.create({
+    label: label.trim(),
+    apiKey: trimmed,
+    maskedKey,
+  });
+  return { _id: doc._id, label: doc.label, maskedKey: doc.maskedKey, lastStatus: doc.lastStatus };
+}
+
+export async function deleteGeminiKey(id) {
+  const deleted = await GeminiKey.findByIdAndDelete(id);
+  if (!deleted) throw new AppError('Gemini key not found', 404, 'KEY_NOT_FOUND');
+  return { deleted: true };
+}
+
+export async function testGeminiKey(keyId = null) {
+  let targetKey = env.GEMINI_API_KEY;
+  if (keyId) {
+    const doc = await GeminiKey.findById(keyId).select('+apiKey').lean();
+    if (!doc) throw new AppError('Gemini key not found', 404, 'KEY_NOT_FOUND');
+    targetKey = doc.apiKey;
+  } else {
+    const candidates = await getCandidateKeys();
+    if (candidates.length > 0) {
+      targetKey = candidates[0].apiKey;
+      keyId = candidates[0].id;
+    }
+  }
+
+  if (!targetKey) {
+    throw new AppError('No Gemini API key configured. Add one in Settings.', 503, 'AI_NOT_CONFIGURED');
   }
 
   const model = env.GEMINI_MODEL;
   const started = Date.now();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${targetKey}`;
 
   const res = await fetch(url, {
     method: 'POST',
@@ -83,13 +181,13 @@ export async function testGeminiKey() {
   const latencyMs = Date.now() - started;
 
   if (res.ok) {
-    await recordGeminiUsage(model, 'ok');
+    await Promise.all([recordGeminiUsage(model, 'ok'), updateKeyStats(keyId, 'ok')]);
     return { ok: true, model, latencyMs, status: 'ok', message: 'Gemini API key is active and responding.' };
   }
 
   const msg = data?.error?.message || `Gemini HTTP ${res.status}`;
   const status = res.status === 429 ? 'quota_exceeded' : res.status === 503 ? 'high_demand' : 'error';
-  await recordGeminiUsage(model, status, msg);
+  await Promise.all([recordGeminiUsage(model, status, msg), updateKeyStats(keyId, status, msg)]);
 
   const retryMatch = msg.match(/retry in ([\w.]+)/i);
   return {
@@ -103,9 +201,10 @@ export async function testGeminiKey() {
 }
 
 async function callGemini(prompt, jsonMode = true) {
-  if (!env.GEMINI_API_KEY) {
+  const candidates = await getCandidateKeys();
+  if (candidates.length === 0) {
     throw new AppError(
-      'GEMINI_API_KEY is not configured. Add it to .env to enable AI analysis.',
+      'No active Gemini API keys available. Add a key in Settings or .env.',
       503,
       'AI_NOT_CONFIGURED'
     );
@@ -121,49 +220,55 @@ async function callGemini(prompt, jsonMode = true) {
   ];
   let lastError = null;
 
-  for (const model of models) {
-    try {
-      const isGemma = model.startsWith('gemma-');
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            ...(jsonMode && !isGemma ? { responseMimeType: 'application/json' } : {}),
-            temperature: jsonMode ? 0.2 : 0.4,
-          },
-        }),
-        signal: AbortSignal.timeout(18000),
-      });
+  for (const candidate of candidates) {
+    for (const model of models) {
+      try {
+        const isGemma = model.startsWith('gemma-');
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${candidate.apiKey}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              ...(jsonMode && !isGemma ? { responseMimeType: 'application/json' } : {}),
+              temperature: jsonMode ? 0.2 : 0.4,
+            },
+          }),
+          signal: AbortSignal.timeout(18000),
+        });
 
-      const data = await res.json();
-      if (!res.ok) {
-        const msg = data?.error?.message || `Gemini HTTP ${res.status}`;
-        lastError = new Error(msg);
-        const usageStatus = res.status === 429 ? 'quota_exceeded' : res.status === 503 ? 'high_demand' : 'error';
-        await recordGeminiUsage(model, usageStatus, msg);
-        if (res.status === 503 || res.status === 429) {
-          await new Promise((r) => setTimeout(r, 700));
+        const data = await res.json();
+        if (!res.ok) {
+          const msg = data?.error?.message || `Gemini HTTP ${res.status}`;
+          lastError = new Error(msg);
+          const usageStatus = res.status === 429 ? 'quota_exceeded' : res.status === 503 ? 'high_demand' : 'error';
+          await Promise.all([recordGeminiUsage(model, usageStatus, msg), updateKeyStats(candidate.id, usageStatus, msg)]);
+          if (res.status === 429) {
+            // Quota exhausted for this key -> immediately rotate to next key in pool
+            break;
+          }
+          if (res.status === 503) {
+            await new Promise((r) => setTimeout(r, 700));
+          }
+          continue;
         }
-        continue;
-      }
 
-      let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) {
-        lastError = new Error('Empty response from Gemini API');
-        await recordGeminiUsage(model, 'error', 'Empty response from Gemini API');
-        continue;
+        let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawText) {
+          lastError = new Error('Empty response from Gemini API');
+          await recordGeminiUsage(model, 'error', 'Empty response from Gemini API');
+          continue;
+        }
+        await Promise.all([recordGeminiUsage(model, 'ok'), updateKeyStats(candidate.id, 'ok')]);
+        if (jsonMode) {
+          rawText = rawText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+          return JSON.parse(rawText);
+        }
+        return rawText;
+      } catch (err) {
+        lastError = err;
       }
-      await recordGeminiUsage(model, 'ok');
-      if (jsonMode) {
-        rawText = rawText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
-        return JSON.parse(rawText);
-      }
-      return rawText;
-    } catch (err) {
-      lastError = err;
     }
   }
 
